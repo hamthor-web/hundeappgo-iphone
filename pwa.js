@@ -1,12 +1,12 @@
 'use strict';
 // Separate from app data and UI; only the local resources are cached.
-const PWA_FILES=['index.html','manifest.webmanifest','pwa.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png'];
+const PWA_FILES=['index.html','manifest.webmanifest','pwa.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','apple-touch-icon.png','apple-touch-icon-precomposed.png'];
 let pwaRegistration=null, pwaState='Offline-Speicherung wird geprüft …', deferredInstall=null, applyingUpdate=false;
 const installed=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function pwaPage(){
  return '<button class="back" onclick="go(\'more\')">‹ Zurück zu Mehr</button>'+heading('App verwalten','HundeAppGo auf deinem Home-Bildschirm.')+
  '<div class="card"><h3>App installieren</h3>'+(installed()?'<p>Du nutzt HundeAppGo bereits als Web-App.</p>':'<div class="pwa-help"><strong>iPhone und iPad</strong><ol><li>Diese Seite in Safari öffnen.</li><li>Auf Teilen tippen und „Zum Home-Bildschirm hinzufügen“ wählen.</li><li>Falls angeboten, „Als Web-App öffnen“ aktivieren. Dann auf „Hinzufügen“ tippen.</li><li>Die App einmal mit Internetverbindung starten.</li></ol><strong>Android und Computer</strong><p>Im Browsermenü „App installieren“ oder „Zum Startbildschirm hinzufügen“ wählen.</p></div><button hidden id="pwa-install" class="primary" type="button" onclick="installPwa()">App installieren</button>')+'</div>'+
- '<div class="card"><h3>Offline-Nutzung</h3><p>Die App, alle 82 Hilfekarten, das Beitragsverzeichnis und die Merkliste sind lokal nutzbar. Originalbeiträge, externe Karten und Terminbuchung brauchen Internet.</p><p id="pwa-status" class="pwa-status" role="status"></p><div class="stack"><button class="secondary" onclick="checkPwaUpdate()">Auf Updates prüfen</button><button class="primary" id="pwa-update" hidden onclick="applyPwaUpdate()">Update installieren</button></div><p class="notice">Web-Version 18.2.1 · Browser können lokale Daten bei Speichermangel entfernen. Merkliste und Offline-Daten werden nicht mit Android synchronisiert.</p></div>';
+ '<div class="card"><h3>Offline-Nutzung</h3><p>Die App, alle 82 Hilfekarten, das Beitragsverzeichnis und die Merkliste sind lokal nutzbar. Originalbeiträge, externe Karten und Terminbuchung brauchen Internet.</p><p id="pwa-status" class="pwa-status" role="status"></p><div class="stack"><button class="secondary" onclick="checkPwaUpdate()">Auf Updates prüfen</button><button class="primary" id="pwa-update" hidden onclick="applyPwaUpdate()">Update installieren</button></div><p class="notice">Web-Version 18.2.2 · Browser können lokale Daten bei Speichermangel entfernen. Merkliste und Offline-Daten werden nicht mit Android synchronisiert.</p></div>';
 }
 function drawPwaStatus(){
  const status=document.getElementById('pwa-status');if(status)status.textContent=pwaState;
