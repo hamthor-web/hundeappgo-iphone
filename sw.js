@@ -1,5 +1,5 @@
 'use strict';
-const CACHE='hundeappgo-pwa-18.2.2-af2541a2e6eeb0b4';
+const CACHE='hundeappgo-pwa-18.2.3-contact';
 const PREFIX='hundeappgo-pwa-';
 const FILES=['index.html','manifest.webmanifest','pwa.js','icons/icon-192.png','icons/icon-512.png','icons/apple-touch-icon.png','apple-touch-icon.png','apple-touch-icon-precomposed.png'];
 const address=f=>new URL(f,self.registration.scope).href;
