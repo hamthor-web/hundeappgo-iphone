@@ -51,7 +51,7 @@ let server=http.createServer((req,res)=>{
  const wctx=await browser.newContext({viewport:{width:390,height:844}}),wp=await wctx.newPage();
  let liveData=JSON.parse(JSON.stringify(data));
  await wctx.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:liveData,headers:{'access-control-allow-origin':'*'}}));
- const weeklyCard=wp.locator('#main .sectionrow').filter({hasText:'Beitrag der Woche'}).locator('xpath=following-sibling::div[1] .article-link strong');
+ const weeklyCard=wp.locator('#main .sectionrow').filter({hasText:'Beitrag der Woche'}).locator('xpath=following-sibling::div[1]').locator('.article-link strong');
  const openAt=async(day)=>{await wp.clock.setFixedTime(new Date(day+'T12:00:00+01:00'));await wp.goto('http://127.0.0.1:'+server.address().port+'/?android=1');await weeklyCard.waitFor();};
  await openAt('2026-12-29');
  assert.equal(await weeklyCard.textContent(),'Meine Upgrade-Wünsche ans Universum');
