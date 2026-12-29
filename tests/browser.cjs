@@ -38,13 +38,31 @@ let server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'Unterwegs',exact:true}).click();await page.getByText('Runden im Umland',{exact:true}).waitFor();assert.ok(await page.locator('a[href*="google.com/maps"]').count()>=2);
   assert.equal(await page.locator('a[href="tel:+4934169822170"]').count(),1);assert.equal(await page.locator('a[href*="wa.me"]').count(),1);
   await page.getByRole('button',{name:'Start',exact:true}).click();await page.getByText('Physio-Termin buchen',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/Papierkörbe & Orte/}).click();
+  await page.getByRole('link',{name:/Papierkorbkarte öffnen/}).waitFor();
+  assert.equal(await page.getByText('Papierkorb melden',{exact:true}).count(),0);
+  for(const name of ['Hundefreundlichen Ort melden','Hundewiese bewerten']){
+   await page.getByRole('button',{name:new RegExp(name)}).click();
+   await page.getByRole('heading',{name,exact:true}).waitFor();
+   await page.getByLabel('Ort / genaue Adresse').fill('Testort');
+   await page.locator('#message').fill('Testnachricht');
+   await page.evaluate(()=>{window.HundeAppAndroid={open(url){window.testMailUrl=url;}};});
+   await page.getByRole('button',{name:'E-Mail vorbereiten'}).click();
+   const draft=new URL(await page.evaluate(()=>window.testMailUrl));
+   assert.equal(draft.pathname,'amthor@hundephysiotherapie-in-leipzig.de');
+   assert.match(draft.searchParams.get('body'),/Testort.*\n[\s\S]*Testnachricht/);
+   if(name==='Hundewiese bewerten')assert.match(draft.searchParams.get('body'),/Bewertung: 5 Sterne/);
+   assert.equal(await page.evaluate(()=>androidBack()),true);
+   await page.getByRole('heading',{name:'Papierkörbe & Orte',exact:true}).waitFor();
+  }
+  await page.getByRole('button',{name:'Start',exact:true}).click();
   await page.getByRole('button',{name:/Interaktive Hilfe in schwierigen Situationen/}).click();await page.getByRole('heading',{name:'Hand in Pfote'}).waitFor();
   await page.getByRole('button',{name:/Genesung/}).click();assert.ok(await page.locator('button').count()>5);
   assert.equal(await page.evaluate(()=>androidBack()),true);
   await page.getByRole('button',{name:'Mehr',exact:true}).click();await page.getByText('Heilpraxis für Physiotherapie',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path:'/tmp/hunde-'+viewport.width+'.png',fullPage:false});
   assert.deepEqual(errors,[]);
-  console.log('PASS',viewport.width,viewport.height,'Blog, 3 Filter, Stichwort, Suche, Merkliste/Migration, Touren, Hilfe, Kontakt, Termin, Navigation, Layout');
+  console.log('PASS',viewport.width,viewport.height,'Blog, Merkliste, Touren, Papierkorbkarte ohne Meldefunktion, Ortsmeldung, Hundewiesenbewertung, Hilfe, Kontakt, Termin, Navigation, Layout');
   await c.close();
  }
  // A fresh article is pinned for seven days, survives reload and rotates on day eight.
