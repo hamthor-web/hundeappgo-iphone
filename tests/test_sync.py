@@ -21,7 +21,28 @@ class TestIndex(unittest.TestCase):
   self.assertEqual(len(old['articles']),68)
   self.assertEqual(s.canonical('/berührungen/',s.DOG),s.canonical('/ber%C3%BChrungen/',s.DOG))
   self.assertIsNone(s.canonical('javascript:alert(1)',s.DOG))
-  with self.assertRaises(ValueError):s.merge([],[],{'articles':old['articles']+[{'source':'human'}]})
+  with self.assertRaises(ValueError):s.merge([],[],{'articles':old['articles']+[{'source':'human','url':s.HUMAN+'/blog/missing/','title':'Missing'}]})
+ def test_seo_change_and_same_title_across_practices(self):
+  new=s.DOG+'/blog/gedanken/meine-upgrade-w%C3%BCnsche-ans-universum/'
+  old=s.DOG+'/blog/gedanken/alter-test-link/'
+  t='Meine Upgrade-Wünsche ans Universum'
+  current=s.row(new,t,'Gedankenspiele','dog')
+  obsolete=s.row(old,'  MEINE Upgrade–Wünsche ans Universum  ','Gedankenspiele','dog')
+  human=s.row(s.HUMAN+'/blog/anderer-beitrag/',t,'Heilpraxis','human')
+  # Menu link first, old manually-curated link second; a legacy link must not win.
+  from unittest.mock import patch
+  with patch.object(s,'LEGACY',s.LEGACY+[obsolete]):
+   previous={'articles':s.merge([],[])['articles']+[current,human]}
+   data=s.merge([current,obsolete],[human],previous)
+  matches=[a for a in data['articles'] if s.title_key(a)==s.title_key(current)]
+  self.assertEqual([a['url'] for a in matches],[new])
+  self.assertIn(human['url'],[a['url'] for a in data['articles']])
+  self.assertNotIn(old,[a['url'] for a in data['articles']])
+ def test_newest_dated_duplicate_and_distinct_titles(self):
+  older=s.row(s.HUMAN+'/blog/alt/','Gleicher Titel','Heilpraxis','human',date='2026-01-01')
+  newer=s.row(s.HUMAN+'/blog/neu/','Gleicher Titel','Heilpraxis','human',date='2026-12-29')
+  different=s.row(s.HUMAN+'/blog/different/','Gleicher Titel mit Zusatz','Heilpraxis','human')
+  self.assertEqual([a['url'] for a in s.unique_articles([older,newer,different])],[newer['url'],different['url']])
  def test_body_index_excludes_comments_and_chrome(self):
   human=html.fromstring('<main><nav>Navigationstext</nav><div class="post-content-wrapper"><p>Ein künstlicher Teleskoparm trainiert die Neuroplastizität.</p><form>Kommentar E-Mail</form><div id="comments">Nicht indexieren</div></div><footer>Impressum</footer></main>')
   terms=s.body_terms(s.extract_body(human,'human')).split()
