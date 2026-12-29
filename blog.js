@@ -21,7 +21,7 @@ function validBlogArticle(a){
 function validatedBlogIndex(data){
  if(data?.version!==1||!Array.isArray(data.articles)||data.articles.length<68||data.articles.length>5000||!data.articles.every(validBlogArticle))throw Error('Ungültiger Index');
  const byKey=new Map();
- for(const a of data.articles){const k=blogKey(a.url);byKey.set(k,{url:a.url,title:a.title,cat:String(a.cat??''),source:a.source,subtitle:typeof a.subtitle==='string'?a.subtitle.slice(0,1000):'',date:/^\d{4}-\d{2}-\d{2}$/.test(a.date)?a.date:'',keywords:Array.isArray(a.keywords)?a.keywords.filter(k=>typeof k==='string'&&k.length<100).slice(0,100):[]})}
+ for(const a of data.articles){const k=blogKey(a.url);byKey.set(k,{url:a.url,title:a.title,cat:String(a.cat??''),source:a.source,subtitle:typeof a.subtitle==='string'?a.subtitle.slice(0,1000):'',date:/^\d{4}-\d{2}-\d{2}/.test(a.date)?a.date.slice(0,10):'',bodyTerms:typeof a.bodyTerms==='string'?a.bodyTerms.slice(0,100000):'',keywords:Array.isArray(a.keywords)?a.keywords.filter(k=>typeof k==='string'&&k.length<100).slice(0,100):[]})}
  if(![...byKey.values()].some(a=>a.source==='human'))throw Error('Heilpraxis fehlt');
  let topics=Object.create(null);
  for(const [k,v] of Object.entries(data.topics||{})){if(k.length<100&&Array.isArray(v))topics[k]=v.filter(t=>typeof t==='string'&&t.length<100).slice(0,100)}
@@ -35,16 +35,41 @@ async function blogFetch(url){
   const data=await r.json();return validatedBlogIndex(data)
  }finally{clearTimeout(timeout)}
 }
+const queryStop=new Set('der die das den dem des ein eine einen einem einer im am an auf bei mit von zum zur in und oder fuer'.split(' '));
+function wordMatch(text,term){
+ if(term.length>2)return text.includes(term);
+ return text.split(/[^a-z0-9]+/).includes(term)
+}
 function articleTerms(a,topics){
- const aliases=(a.keywords||[]);
- return normalizeBlog([a.title,a.subtitle,a.cat,blogKey(a.url),...aliases].join(' '))
+ return normalizeBlog([a.title,a.subtitle,a.cat,blogKey(a.url),...(a.keywords||[])].join(' '))
+}
+function relevance(a,topics,terms,phrase){
+ const title=normalizeBlog(a.title);
+ const summary=normalizeBlog(a.subtitle||'');
+ const metadata=articleTerms(a,topics);
+ const body=normalizeBlog(a.bodyTerms||'');
+ const aliases=normalizeBlog((a.keywords||[]).flatMap(k=>topics[k]||[]).join(' '));
+ let score=phrase&&title.includes(phrase)?25:0;
+ for(const t of terms){
+  if(wordMatch(title,t))score+=16;
+  else if(wordMatch(summary,t))score+=9;
+  else if(wordMatch(metadata,t))score+=5;
+  else if(wordMatch(body,t))score+=3;
+  else if(wordMatch(aliases,t))score+=1;
+  else return -1;
+ }
+ return score
 }
 function selectBlog(articles,topics,source,topic,query,sort){
- const terms=normalizeBlog(query.trim()).split(/\s+/).filter(Boolean);
+ const phrase=normalizeBlog(query.trim());
+ const words=phrase.match(/[a-z0-9]+/g)||[];
+ const filtered=words.filter(t=>!queryStop.has(t));
+ const terms=filtered.length?filtered:words;
  const eligible=articles.filter(a=>(source==='Alle'||a.source===source)&&(!topic||(a.keywords||[]).includes(topic)));
- let list=eligible.filter(a=>terms.every(t=>articleTerms(a,topics).includes(t)));
- if(!list.length&&terms.length)list=eligible.filter(a=>terms.every(t=>normalizeBlog((a.keywords||[]).flatMap(k=>topics[k]||[]).join(' ')).includes(t)));
- if(sort==='az')list.sort((a,b)=>a.title.localeCompare(b.title,'de'));
- if(sort==='latest')list.sort((a,b)=>(b.date||'').localeCompare(a.date||''));
- return list
+ let ranked=eligible.map(a=>({a,score:relevance(a,topics,terms,phrase)})).filter(x=>x.score>=0);
+ if(terms.length){const direct=ranked.filter(x=>terms.every(t=>wordMatch(articleTerms(x.a,topics),t)||wordMatch(normalizeBlog(x.a.bodyTerms||''),t)));if(direct.length)ranked=direct}
+ if(sort==='az')ranked.sort((a,b)=>a.a.title.localeCompare(b.a.title,'de'));
+ else if(sort==='latest')ranked.sort((a,b)=>(b.a.date||'').localeCompare(a.a.date||''));
+ else if(terms.length)ranked.sort((a,b)=>b.score-a.score);
+ return ranked.map(x=>x.a)
 }

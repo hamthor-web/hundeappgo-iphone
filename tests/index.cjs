@@ -11,4 +11,8 @@ assert.ok(vm.runInContext('selectBlog(data.articles,data.topics,"Alle","","novaf
 assert.equal(vm.runInContext('blogKey("https://www.hundephysiotherapie-in-leipzig.de/ber%C3%BChrungen/")===blogKey("https://www.hundephysiotherapie-in-leipzig.de/berührungen/")',ctx),true);
 assert.equal(vm.runInContext('blogKey("javascript:alert(1)")',ctx),'');
 assert.equal(vm.runInContext('blogKey("https://evil.example/")',ctx),'');
-console.log('PASS validierte 90 Artikel, beide Quellen, Stichwörter, Suche, Unicode-IDs, URL-Whitelist');
+ctx.fixture=[{title:'Universum',url:'https://www.heike-amthor.de/blog/x/',cat:'Heilpraxis',source:'human',bodyTerms:'neuroplastizitaet teleskoparme zehensensoren',keywords:[]},{title:'Zehensensoren',url:'https://www.heike-amthor.de/blog/y/',cat:'Heilpraxis',source:'human',keywords:[]}];
+assert.equal(vm.runInContext('selectBlog(fixture,{},"Alle","","teleskoparme","original")[0].title',ctx),'Universum');
+assert.equal(vm.runInContext('selectBlog(fixture,{},"Alle","","zehensensoren","original")[0].title',ctx),'Zehensensoren');
+assert.equal(vm.runInContext('selectBlog(fixture,{},"Alle","","neuroplastizität teleskoparme","original").length',ctx),1);
+console.log('PASS Validierung, beide Quellen, freie Inhaltswortsuche, Relevanz, Stichwörter, Unicode-IDs, URL-Whitelist');

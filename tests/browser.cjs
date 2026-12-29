@@ -25,7 +25,9 @@ let server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'Für deinen Hund',exact:true}).click();await page.getByText(count('dog')+' Beiträge',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Alle Beiträge',exact:true}).click();
   await page.getByRole('textbox',{name:'Blogbeiträge suchen'}).fill('universum');assert.ok(await page.locator('#articles .article').count()>=2);
-  await page.getByRole('button',{name:'Suche löschen'}).click();await page.locator('#keywords summary').click();await page.locator('#keyword-list button').filter({hasText:'Arthrose & Knorpel'}).click();
+  await page.getByRole('button',{name:'Suche löschen'}).click();
+  if(data.articles.some(a=>a.bodyTerms?.includes('teleskoparme'))){await page.getByRole('textbox',{name:'Blogbeiträge suchen'}).fill('Teleskoparme');assert.ok(await page.locator('#articles .article').count()>=2);await page.getByRole('button',{name:'Suche löschen'}).click();}
+  await page.locator('#keywords summary').click();await page.locator('#keyword-list button').filter({hasText:'Arthrose & Knorpel'}).click();
   assert.ok(await page.locator('#articles .article').count()>1);
   await page.getByRole('button',{name:'Stichwort Arthrose & Knorpel entfernen'}).click();
   await page.getByRole('textbox',{name:'Blogbeiträge suchen'}).fill('novafon');assert.ok(await page.locator('#articles .article').count()>=3);

@@ -22,6 +22,19 @@ class TestIndex(unittest.TestCase):
   self.assertEqual(s.canonical('/berührungen/',s.DOG),s.canonical('/ber%C3%BChrungen/',s.DOG))
   self.assertIsNone(s.canonical('javascript:alert(1)',s.DOG))
   with self.assertRaises(ValueError):s.merge([],[],{'articles':old['articles']+[{'source':'human'}]})
+ def test_body_index_excludes_comments_and_chrome(self):
+  human=html.fromstring('<main><nav>Navigationstext</nav><div class="post-content-wrapper"><p>Ein künstlicher Teleskoparm trainiert die Neuroplastizität.</p><form>Kommentar E-Mail</form><div id="comments">Nicht indexieren</div></div><footer>Impressum</footer></main>')
+  terms=s.body_terms(s.extract_body(human,'human')).split()
+  self.assertIn('teleskoparm',terms);self.assertIn('neuroplastizitaet',terms)
+  self.assertNotIn('navigationstext',terms);self.assertNotIn('kommentar',terms);self.assertNotIn('impressum',terms)
+  dog=html.fromstring('<div><div id="content_area"><p>Hirn und Teleskoparme verändern die Wahrnehmung</p></div><div>Terminbuchung</div></div>')
+  self.assertNotIn('terminbuchung',s.body_terms(s.extract_body(dog,'dog')))
+ def test_body_cache(self):
+  row=s.row(s.HUMAN+'/blog/neu/','Körper','Heilpraxis','human')
+  current={'articles':[row]}
+  old={'articles':[{**row,'bodyTerms':'teleskoparme', 'bodyChecked':s.datetime.now(s.timezone.utc).date().isoformat()}]}
+  r=s.enrich(current,old,get=lambda _:self.fail('Cached article should not be fetched'))
+  self.assertEqual(r['articles'][0]['bodyTerms'],'teleskoparme')
  def test_seed(self):
   data=json.loads((s.ROOT/'blog-index.json').read_text())
   self.assertGreaterEqual(len(data['articles']),90)

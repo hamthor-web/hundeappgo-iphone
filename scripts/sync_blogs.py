@@ -3,7 +3,10 @@ No account, visitor data, cookies or externally supplied HTML is included in the
 """
 from __future__ import annotations
 import argparse, json, pathlib, re, sys, unicodedata, urllib.request, urllib.parse
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
+import time
+from datetime import datetime, timezone, date
 from lxml import html
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -110,13 +113,59 @@ def human_listing(get=fetch):
         pending.update(pages-seen)
     return list(result.values())
 
+# Index individual normalized words only, not copies of article text. Website
+# navigation, author/category panels, comments and forms are excluded.
+STOP=set("aber alle allem allen aller alles als also am an auch auf aus bei bis da dabei dadurch dagegen daher damit dann das dass dein deine dem den denn der des die dies diese diesem diesen dieser dieses doch dort du durch ein eine einem einen einer eines er es etwas fuer gegen gehabt haben hat hatte hier hin hinter ich ihr ihre im in ist ja jede jeder jedem jeden jetzt kann keine kein kommen konnte koennen lassen man mehr mein meine mit muss nach nicht nichts noch nun nur ob oder ohne sehr sein seine selbst sich sie sind so soll sondern ueber um und uns unser unter vom von vor war waren warum was weil weiter welche welcher welches wenn wer werde werden wie wieder wir wird wo wurde zu zum zur zwischen".split())
+def extract_body(doc,source):
+    if source=='human':
+        roots=doc.xpath('//*['+class_expr('post-content-wrapper')+']')
+    else:
+        roots=doc.xpath('//*[@id="content_area"]')
+    if not roots: raise ValueError('Kein eindeutiger Artikeltext')
+    root=roots[0]
+    for el in root.xpath('.//script|.//style|.//form|.//nav|.//footer|.//*[@id="respond" or @id="comments" or @id="commentform"]|.//*['+class_expr('wp-block-comments')+' or '+class_expr('j-comments')+' or '+class_expr('comment-list')+']'):
+        if el.getparent() is not None: el.getparent().remove(el)
+    text=' '.join(root.itertext())
+    if len(text.strip())<30: raise ValueError('Leerer Artikeltext')
+    return text
+
+def body_terms(text):
+    words=re.findall(r'[a-z0-9]+',norm(text))
+    counts=Counter(w for w in words if ((len(w)>=3 and not w.isdigit()) or w in {'op','hd'}) and w not in STOP and len(w)<=60)
+    # A compact bag of individual words, not verbatim passages; retain up to
+    # 1200 distinct terms, prioritizing frequent terms for exceptionally long pages.
+    return ' '.join(sorted(w for w,_ in counts.most_common(1200)))
+
 def annotate(r):
-    # Keyword matching combines semantic synonym groups with each real title,
-    # editor-supported excerpt and URL. Avoid indexing common nav/footer words.
-    hay=norm(' '.join([r['title'],r.get('subtitle',''),urllib.parse.unquote(r['url']).split('/')[-2] if r['url'].endswith('/') else r['url']]))
-    matches=[name for name,aliases in TOPICS.items() if any(norm(term) in hay for term in aliases)]
-    r=dict(r);r['keywords']=matches
+    h=norm(' '.join([r['title'],r.get('subtitle',''),urllib.parse.unquote(r['url']).split('/')[-2] if r['url'].endswith('/') else r['url']]))
+    # Curated topic list remains conservative: it uses the visible metadata.
+    r=dict(r);r['keywords']=[name for name,aliases in TOPICS.items() if any(norm(term) in h for term in aliases)]
     return r
+
+def enrich(index,previous,get=fetch,force=False):
+    old={x['url']:x for x in (previous or {}).get('articles',[])}
+    today=datetime.now(timezone.utc).date()
+    def work(a):
+        if a['url']=='#hand-in-pfote':return a
+        prev=old.get(a['url'],{})
+        checked=prev.get('bodyChecked','')
+        try: fresh=(today-date.fromisoformat(checked)).days<7
+        except ValueError: fresh=False
+        changed=any(a.get(k)!=prev.get(k) for k in ('title','subtitle','date'))
+        if not force and fresh and not changed and prev.get('bodyTerms'):
+            return {**a,'bodyTerms':prev['bodyTerms'],'bodyChecked':checked}
+        try:
+            terms=body_terms(extract_body(get(a['url']),a['source']))
+            if not terms: raise ValueError('Keine indexierbaren Wörter')
+            return {**a,'bodyTerms':terms,'bodyChecked':today.isoformat()}
+        except Exception as e:
+            # One broken old link does not discard the archive. Keep the prior
+            # term set when possible; title and keywords remain searchable.
+            print(f"Artikeltext nicht verfügbar: {a['url']} ({type(e).__name__})",file=sys.stderr)
+            return {**a,**({k:prev[k] for k in ('bodyTerms','bodyChecked') if k in prev})}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        index['articles']=list(pool.map(work,index['articles']))
+    return index
 
 def merge(dog,human,old=None):
     existing={}
@@ -143,10 +192,11 @@ def main():
     parser.add_argument('--output',type=pathlib.Path,default=ROOT/'blog-index.json')
     args=parser.parse_args()
     old=json.loads(args.output.read_text()) if args.output.exists() else None
-    result=merge(dog_listing(fetch(DOG+'/blog/')),human_listing(),old)
+    result=enrich(merge(dog_listing(fetch(DOG+'/blog/')),human_listing(),old),old)
     data=json.dumps(result,ensure_ascii=False,indent=2)+'\n'
     if not args.output.exists() or args.output.read_text()!=data:
         temp=args.output.with_suffix('.tmp')
         temp.write_text(data);temp.replace(args.output)
+    print(f"Volltext-Stichwortindex: {sum(bool(a.get('bodyTerms')) for a in result['articles'])}/{len(result['articles'])} Artikel")
     print(f"Index: {len(result['articles'])} Beiträge; " + ', '.join(f"{s}: {sum(a['source']==s for a in result['articles'])}" for s in ('dog','human')))
 if __name__=='__main__': main()

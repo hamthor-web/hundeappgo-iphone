@@ -19,13 +19,33 @@ jobs:
           python-version: '3.12'
       - run: pip install lxml==6.1.1
       - run: python -m unittest discover -s tests -p 'test_*.py'
-      - run: cp blog-index.json /tmp/blog-index.json && python scripts/sync_blogs.py --output /tmp/blog-index.json
+      - name: Actual public sources and article-word extraction
+        run: python scripts/sync_blogs.py
+      - name: Assert both newest posts are searchable by a body-only term
+        if: github.event_name == 'pull_request'
+        run: |
+          python - <<'PYTHON'
+          import json
+          r=json.load(open('blog-index.json'))
+          hits=[a for a in r['articles'] if 'teleskoparme' in a.get('bodyTerms','').split()]
+          assert {a['source'] for a in hits}=={'dog','human'}, hits
+          print('PASS Inhaltswort Teleskoparme auf beiden Originalwebsites gefunden')
+          PYTHON
       - uses: actions/setup-node@v4
+        if: github.event_name == 'pull_request'
         with:
           node-version: '22'
-      - run: npm install --no-save playwright
-      - run: npx playwright install --with-deps chromium
-      - run: node tests/index.cjs && node tests/browser.cjs
+      - if: github.event_name == 'pull_request'
+        run: npm install --no-save playwright
+      - if: github.event_name == 'pull_request'
+        run: npx playwright install --with-deps chromium
+      - if: github.event_name == 'pull_request'
+        run: node tests/index.cjs && node tests/browser.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-blog-index
+          path: blog-index.json
+          if-no-files-found: error
   update:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: verify
@@ -34,11 +54,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: '3.12'
-      - run: pip install lxml==6.1.1
-      - run: python scripts/sync_blogs.py
+          name: validated-blog-index
+          path: .
       - name: Validated index commit only when changed
         run: |
           git diff --exit-code -- blog-index.json && exit 0
