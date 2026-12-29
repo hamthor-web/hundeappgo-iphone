@@ -167,25 +167,55 @@ def enrich(index,previous,get=fetch,force=False):
         index['articles']=list(pool.map(work,index['articles']))
     return index
 
+def title_key(article):
+    # Only exact normalized titles within the same practice count as duplicates.
+    # No fuzzy matching or cross-practice merging; similar topics are distinct.
+    title=unicodedata.normalize('NFKC',article['title']).casefold()
+    title=re.sub(r'[‐‑‒–—−]', '-', title)
+    return (article['source'], ' '.join(title.split()))
+
+def unique_articles(articles, preferred=()):
+    """Same URL or same normalized title: prefer live links, then newest date.
+
+    Ties keep the first occurrence. Jimdo's menu is read before the manual
+    overview, so its current link wins over an outdated editorial link.
+    """
+    live=set(preferred)
+    ordered=sorted(enumerate(articles),key=lambda pair: (
+        pair[1]['url'] in live, pair[1].get('date','')
+    ),reverse=True)
+    urls=set(); titles=set(); kept=[]
+    for pos,a in ordered:
+        u=a['url']; title=title_key(a)
+        if u in urls or title in titles:
+            print(f"Duplikat übersprungen: {a['title']} ({u})")
+            continue
+        urls.add(u); titles.add(title); kept.append((pos,a))
+    return [a for _,a in sorted(kept,key=lambda pair:pair[0])]
+
 def merge(dog,human,old=None):
     existing={}
+    current=unique_articles(dog+human)
+    current_urls={a['url'] for a in current}
     for x in LEGACY:
         u=canonical(x['url'],DOG)
         existing[u]={**x,'url':u,'source':'dog'}
-    # Preserve the wording/order of existing dog archive links; live navigation
-    # adds new posts and brings additional URLs into the directory.
-    for x in dog+human:
+    # Preserve established display wording for identical URLs only. When the
+    # SEO address changes, the live listing wins over the older archive link.
+    for x in current:
         if x['url'] in existing:
             existing[x['url']].update({k:v for k,v in x.items() if k not in ('title','cat')})
         else: existing[x['url']]=x
+    articles=unique_articles(list(existing.values()),current_urls)
     if old:
-        # Fail closed if a page format or pagination changes and the new index
-        # unexpectedly loses source entries. Keep the prior file untouched.
-        counts={source:sum(x.get('source')==source for x in old.get('articles',[])) for source in ('dog','human')}
+        # Count unique previous contributions, not duplicate links being
+        # deliberately removed. A genuine source loss still fails closed.
+        previous=unique_articles(old.get('articles',[]))
+        counts={source:sum(x.get('source')==source for x in previous) for source in ('dog','human')}
         for source,n in counts.items():
-            current=sum(x['source']==source for x in existing.values())
-            if current < n: raise ValueError(f'{source}: Index würde von {n} auf {current} schrumpfen; manuell prüfen')
-    return {'version':1,'topics':TOPICS,'articles':[annotate(r) for r in existing.values()]}
+            current_count=sum(x['source']==source for x in articles)
+            if current_count < n: raise ValueError(f'{source}: Index würde von {n} auf {current_count} schrumpfen; manuell prüfen')
+    return {'version':1,'topics':TOPICS,'articles':[annotate(r) for r in articles]}
 
 def main():
     parser=argparse.ArgumentParser()
