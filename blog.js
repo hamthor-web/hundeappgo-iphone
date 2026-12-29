@@ -4,7 +4,7 @@ const BLOG_SOURCE_URLS={
  dog:'https://www.hundephysiotherapie-in-leipzig.de/blog/',
  human:'https://www.heike-amthor.de/blog/'
 };
-const BLOG_INDEX_LIVE='https://raw.githubusercontent.com/hamthor-web/hundeappgo-iphone/main/blog-index.json';
+const BLOG_INDEX_LIVE='./blog-index.json';
 const blogHosts=new Set(Object.values(BLOG_SOURCE_URLS).map(u=>new URL(u).hostname));
 function blogKey(raw){
  if(raw==='#hand-in-pfote')return raw;

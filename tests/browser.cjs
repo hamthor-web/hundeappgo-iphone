@@ -18,7 +18,7 @@ let server=http.createServer((req,res)=>{
  for(const viewport of [{width:390,height:844},{width:844,height:390},{width:768,height:1024}]){
   const c=await browser.newContext({viewport}),page=await c.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
-  await c.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:data,headers:{'access-control-allow-origin':'*'}}));
+  await c.route('**/blog-index.json',r=>r.fulfill({json:data,headers:{'access-control-allow-origin':'*'}}));
   await page.addInitScript(()=>{ if(!localStorage.getItem('test-seeded')){localStorage.setItem('test-seeded','true');localStorage.setItem('hundeappgo.preview.saved','[0,3]');localStorage.setItem('hundeappgo.preview.recent','[4]')}});
   await page.goto('http://127.0.0.1:'+server.address().port+'/?android=1');await page.getByRole('button',{name:'Blog',exact:true}).click();
   await page.getByText(count()+' Beiträge',{exact:true}).waitFor();await page.getByRole('button',{name:'Für dich',exact:true}).click();await page.getByText(count('human')+' Beiträge',{exact:true}).waitFor();
@@ -44,7 +44,12 @@ let server=http.createServer((req,res)=>{
   for(const name of ['Hundefreundlichen Ort melden','Hundewiese bewerten']){
    await page.getByRole('button',{name:new RegExp(name)}).click();
    await page.getByRole('heading',{name,exact:true}).waitFor();
-   await page.getByLabel('Ort / genaue Adresse').fill('Testort');
+   await page.getByText(/Prüfung durch Heike Amthor .*amthor@hundephysiotherapie-in-leipzig.de/).waitFor();
+   await page.evaluate(()=>{navigator.geolocation.getCurrentPosition=(ok,fail,opts)=>{window.opts=opts;ok({coords:{latitude:51.33987,longitude:12.37345}})}});
+   await page.getByRole('button',{name:/Optional stattdessen/}).click();
+   assert.equal(await page.locator('#loc').inputValue(),'Ungefähr: 51.32, 12.36');
+   assert.equal(await page.evaluate(()=>opts.enableHighAccuracy),false);
+   await page.getByLabel('Ort (z. B. Parkname)').fill('Testort');
    await page.locator('#message').fill('Testnachricht');
    await page.evaluate(()=>{window.HundeAppAndroid={open(url){window.testMailUrl=url;}};});
    await page.getByRole('button',{name:'E-Mail vorbereiten'}).click();
@@ -68,7 +73,7 @@ let server=http.createServer((req,res)=>{
  // A fresh article is pinned for seven days, survives reload and rotates on day eight.
  const wctx=await browser.newContext({viewport:{width:390,height:844}}),wp=await wctx.newPage();
  let liveData=JSON.parse(JSON.stringify(data));
- await wctx.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:liveData,headers:{'access-control-allow-origin':'*'}}));
+ await wctx.route('**/blog-index.json',r=>r.fulfill({json:liveData,headers:{'access-control-allow-origin':'*'}}));
  const weeklyCard=wp.locator('#main .sectionrow').filter({hasText:'Beitrag der Woche'}).locator('xpath=following-sibling::div[1]').locator('.article-link strong');
  const openAt=async(day)=>{await wp.clock.setFixedTime(new Date(day+'T12:00:00+01:00'));await wp.goto('http://127.0.0.1:'+server.address().port+'/?android=1');await weeklyCard.waitFor();};
  await openAt('2026-12-29');
@@ -82,10 +87,46 @@ let server=http.createServer((req,res)=>{
  liveData.articles.push({title:'Neuer Testbeitrag',source:'dog',cat:'Hundephysio',firstSeen:'2027-01-06',url:'https://www.hundephysiotherapie-in-leipzig.de/neu-test/'});
  await openAt('2027-01-06');assert.equal(await weeklyCard.textContent(),'Neuer Testbeitrag');
  await wctx.close();console.log('PASS Wochenbeitrag Live-Index, Reload, Frist, Rotation, neuer Beitrag');
- // Simulate failed remote JSON: same-origin snapshot should be used.
- const c=await browser.newContext(),p=await c.newPage();await c.route('https://raw.githubusercontent.com/**',r=>r.abort());
+ const m=await browser.newPage();
+ await m.goto('http://127.0.0.1:'+server.address().port+'/?android=1');
+ const foreign=[];
+ m.on('request',r=>{if(new URL(r.url()).hostname==='raw.githubusercontent.com')foreign.push(r.url())});
+ await m.reload();await m.waitForFunction(()=>blogState==='current');
+ assert.deepEqual(foreign,[]);
+ for(const fault of ['read','saved','recent','silent','corrupt','invalid']){
+  const result=await m.evaluate(fault=>{
+   const a='hundeappgo.preview.saved',b='hundeappgo.preview.recent';
+   const {setItem,getItem}=Storage.prototype;
+   localStorage.setItem(a,fault==='invalid'?'bad':'[0]');
+   localStorage.setItem(b,'[1]');
+   Storage.prototype.getItem=function(k){
+    if(fault==='read')throw Error('blocked');
+    return getItem.call(this,k);
+   };
+   Storage.prototype.setItem=function(k,v){
+    if(k.endsWith('.'+fault))throw new DOMException('Full','QuotaExceededError');
+    if(k===b&&fault==='silent')return;
+    setItem.call(this,k,v);
+    if(k===b&&fault==='corrupt')setItem.call(this,a,'[]');
+   };
+   try{return [hundeAppImportLegacy({saved:[2],recent:[3]}),getItem.call(localStorage,a)]}
+   finally{Object.assign(Storage.prototype,{getItem,setItem})}
+  },fault);
+  assert.equal(result[0],false,fault);
+  if(fault==='invalid')assert.equal(result[1],'bad');
+ }
+ assert.equal(await m.evaluate(()=>{
+  localStorage.setItem('hundeappgo.preview.saved','[0]');
+  const data={saved:[2,2],recent:[3,3]};
+  return !hundeAppImportLegacy({saved:[999999],recent:[]})&&hundeAppImportLegacyVerified(data)&&hundeAppImportLegacy(data);
+ }),true);
+ await m.reload();
+ assert.deepEqual(await m.evaluate(()=>[[...saved],recent].map(list=>list.map(k=>legacyBlog.findIndex(a=>blogKey(a.url)===k)))),[[0,2],[1,3]]);
+ await m.close();console.log('PASS same origin, migration failures, retry and reload');
+ // A failed same-origin request leaves embedded links available.
+ const c=await browser.newContext(),p=await c.newPage();await c.route('**/blog-index.json',r=>r.abort());
  await p.goto('http://127.0.0.1:'+server.address().port+'/?android=1');
- await p.getByRole('button',{name:'Blog',exact:true}).click();await p.getByText(count()+' Beiträge',{exact:true}).waitFor();await p.getByText(/Verzeichnis vom letzten veröffentlichten Stand/).waitFor();
+ await p.getByRole('button',{name:'Blog',exact:true}).click();await p.getByText(/bisherigen Links bleiben verfügbar/).waitFor();assert.ok(await p.locator('#articles a').count()>0);
  await c.close();console.log('PASS remote index outage fallback');
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
