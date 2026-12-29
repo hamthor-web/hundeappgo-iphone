@@ -47,6 +47,23 @@ let server=http.createServer((req,res)=>{
   console.log('PASS',viewport.width,viewport.height,'Blog, 3 Filter, Stichwort, Suche, Merkliste/Migration, Touren, Hilfe, Kontakt, Termin, Navigation, Layout');
   await c.close();
  }
+ // A fresh article is pinned for seven days, survives reload and rotates on day eight.
+ const wctx=await browser.newContext({viewport:{width:390,height:844}}),wp=await wctx.newPage();
+ let liveData=JSON.parse(JSON.stringify(data));
+ await wctx.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:liveData,headers:{'access-control-allow-origin':'*'}}));
+ const weeklyCard=wp.locator('#main .sectionrow').filter({hasText:'Beitrag der Woche'}).locator('xpath=following-sibling::div[1]').locator('.article-link strong');
+ const openAt=async(day)=>{await wp.clock.setFixedTime(new Date(day+'T12:00:00+01:00'));await wp.goto('http://127.0.0.1:'+server.address().port+'/?android=1');await weeklyCard.waitFor();};
+ await openAt('2026-12-29');
+ assert.equal(await weeklyCard.textContent(),'Meine Upgrade-Wünsche ans Universum');
+ const weekLink=await weeklyCard.locator('xpath=ancestor::a').getAttribute('href');
+ assert.equal(weekLink,'https://www.hundephysiotherapie-in-leipzig.de/meine-upgrade-wuensche-ans-universum/');
+ liveData.articles.reverse();
+ await openAt('2027-01-04');assert.equal(await weeklyCard.textContent(),'Meine Upgrade-Wünsche ans Universum');
+ await openAt('2027-01-05');const next=await weeklyCard.textContent();assert.notEqual(next,'Meine Upgrade-Wünsche ans Universum');
+ await openAt('2027-01-06');assert.equal(await weeklyCard.textContent(),next);
+ liveData.articles.push({title:'Neuer Testbeitrag',source:'dog',cat:'Hundephysio',firstSeen:'2027-01-06',url:'https://www.hundephysiotherapie-in-leipzig.de/neu-test/'});
+ await openAt('2027-01-06');assert.equal(await weeklyCard.textContent(),'Neuer Testbeitrag');
+ await wctx.close();console.log('PASS Wochenbeitrag Live-Index, Reload, Frist, Rotation, neuer Beitrag');
  // Simulate failed remote JSON: same-origin snapshot should be used.
  const c=await browser.newContext(),p=await c.newPage();await c.route('https://raw.githubusercontent.com/**',r=>r.abort());
  await p.goto('http://127.0.0.1:'+server.address().port+'/?android=1');
