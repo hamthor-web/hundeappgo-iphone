@@ -193,6 +193,26 @@ def unique_articles(articles, preferred=()):
         urls.add(u); titles.add(title); kept.append((pos,a))
     return [a for _,a in sorted(kept,key=lambda pair:pair[0])]
 
+def publication_metadata(articles, old, today):
+    # Jimdo frequently supplies no publication date. Record the first reliable
+    # discovery of new entries, never the routine body-check date. URL-only
+    # changes retain metadata via the normalized title and source.
+    previous = (old or {}).get('articles', [])
+    by_url = {a['url']: a for a in previous}
+    by_title = {title_key(a): a for a in previous}
+    for a in articles:
+        prev = by_url.get(a['url']) or by_title.get(title_key(a))
+        if prev:
+            for field in ('date','firstSeen'):
+                if not a.get(field) and prev.get(field):
+                    a[field] = prev[field]
+        elif previous and not a.get('date') and a['url'] != '#hand-in-pfote':
+            a['firstSeen'] = today
+        # The owner confirmed this article was published on 29 December 2026.
+        if a['source']=='dog' and title_key(a)==('dog','meine upgrade-wünsche ans universum'):
+            a['date']='2026-12-29'
+    return articles
+
 def merge(dog,human,old=None):
     existing={}
     current=unique_articles(dog+human)
@@ -215,6 +235,7 @@ def merge(dog,human,old=None):
         for source,n in counts.items():
             current_count=sum(x['source']==source for x in articles)
             if current_count < n: raise ValueError(f'{source}: Index würde von {n} auf {current_count} schrumpfen; manuell prüfen')
+    articles=publication_metadata(articles,old,datetime.now(timezone.utc).date().isoformat())
     return {'version':1,'topics':TOPICS,'articles':[annotate(r) for r in articles]}
 
 def main():

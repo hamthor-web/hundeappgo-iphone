@@ -56,6 +56,18 @@ class TestIndex(unittest.TestCase):
   old={'articles':[{**row,'bodyTerms':'teleskoparme', 'bodyChecked':s.datetime.now(s.timezone.utc).date().isoformat()}]}
   r=s.enrich(current,old,get=lambda _:self.fail('Cached article should not be fetched'))
   self.assertEqual(r['articles'][0]['bodyTerms'],'teleskoparme')
+ def test_publication_metadata(self):
+  old=s.row(s.DOG+'/alter-link/','Alter Beitrag','Hundephysio','dog')
+  known=s.row(s.DOG+'/bisher/','Bekannter Beitrag','Hundephysio','dog')
+  old['firstSeen']='2026-12-20'
+  renamed=s.row(s.DOG+'/neuer-link/','Alter Beitrag','Hundephysio','dog')
+  fresh=s.row(s.DOG+'/neu/','Brandneuer Beitrag','Hundephysio','dog')
+  universe=s.row(s.DOG+'/meine-upgrade-wuensche-ans-universum/','Meine Upgrade-Wünsche ans Universum','Gedankenspiele','dog')
+  records=s.publication_metadata([renamed,known.copy(),fresh,universe],{'articles':[old,known]},'2026-12-29')
+  self.assertEqual(records[0]['firstSeen'],'2026-12-20')
+  self.assertNotIn('firstSeen',records[1])
+  self.assertEqual(records[2]['firstSeen'],'2026-12-29')
+  self.assertEqual(records[3]['date'],'2026-12-29')
  def test_seed(self):
   data=json.loads((s.ROOT/'blog-index.json').read_text())
   self.assertGreaterEqual(len(data['articles']),90)
