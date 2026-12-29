@@ -1,0 +1,14 @@
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),ctx=vm.createContext({URL,Set,Map,console});
+vm.runInContext(fs.readFileSync(path.join(root,'blog.js'),'utf8'),ctx);
+ctx.data=JSON.parse(fs.readFileSync(path.join(root,'blog-index.json')));
+let result=vm.runInContext('validatedBlogIndex(data)',ctx);
+assert.ok(result.articles.length>=90);
+assert.ok(result.articles.filter(a=>a.source==='human').length>=20);
+assert.ok(vm.runInContext('selectBlog(data.articles,data.topics,"Alle","","universum","original").length',ctx)>=2);
+assert.ok(vm.runInContext('selectBlog(data.articles,data.topics,"Alle","Arthrose & Knorpel","","az").length',ctx)>1);
+assert.ok(vm.runInContext('selectBlog(data.articles,data.topics,"Alle","","novafon","original").length',ctx)>=3);
+assert.equal(vm.runInContext('blogKey("https://www.hundephysiotherapie-in-leipzig.de/ber%C3%BChrungen/")===blogKey("https://www.hundephysiotherapie-in-leipzig.de/berührungen/")',ctx),true);
+assert.equal(vm.runInContext('blogKey("javascript:alert(1)")',ctx),'');
+assert.equal(vm.runInContext('blogKey("https://evil.example/")',ctx),'');
+console.log('PASS validierte 90 Artikel, beide Quellen, Stichwörter, Suche, Unicode-IDs, URL-Whitelist');
