@@ -16,7 +16,7 @@ let server=http.createServer((req,res)=>{
  let browser=await chromium.launch({executablePath:process.env.CHROMIUM||chromium.executablePath(),headless:true,args:['--no-sandbox']});
  try{
  for(const viewport of [{width:390,height:844},{width:844,height:390},{width:768,height:1024}]){
-  const c=await browser.newContext({viewport}),page=await c.newPage(),errors=[];
+  const c=await browser.newContext({viewport,serviceWorkers:'block'}),page=await c.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(String(e)));
   await c.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:data,headers:{'access-control-allow-origin':'*'}}));
   await page.addInitScript(()=>{ if(!localStorage.getItem('test-seeded')){localStorage.setItem('test-seeded','true');localStorage.setItem('hundeappgo.preview.saved','[0,3]');localStorage.setItem('hundeappgo.preview.recent','[4]')}});
@@ -66,7 +66,7 @@ let server=http.createServer((req,res)=>{
   await c.close();
  }
  // A fresh article is pinned for seven days, survives reload and rotates on day eight.
- const wctx=await browser.newContext({viewport:{width:390,height:844}}),wp=await wctx.newPage();
+ const wctx=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),wp=await wctx.newPage();
  let liveData=JSON.parse(JSON.stringify(data));
  await wctx.route('https://raw.githubusercontent.com/**',r=>r.fulfill({json:liveData,headers:{'access-control-allow-origin':'*'}}));
  const weeklyCard=wp.locator('#main .sectionrow').filter({hasText:'Beitrag der Woche'}).locator('xpath=following-sibling::div[1]').locator('.article-link strong');
@@ -83,7 +83,7 @@ let server=http.createServer((req,res)=>{
  await openAt('2027-01-06');assert.equal(await weeklyCard.textContent(),'Neuer Testbeitrag');
  await wctx.close();console.log('PASS Wochenbeitrag Live-Index, Reload, Frist, Rotation, neuer Beitrag');
  // Simulate failed remote JSON: same-origin snapshot should be used.
- const c=await browser.newContext(),p=await c.newPage();await c.route('https://raw.githubusercontent.com/**',r=>r.abort());
+ const c=await browser.newContext({serviceWorkers:'block'}),p=await c.newPage();await c.route('https://raw.githubusercontent.com/**',r=>r.abort());
  await p.goto('http://127.0.0.1:'+server.address().port+'/?android=1');
  await p.getByRole('button',{name:'Blog',exact:true}).click();await p.getByText(count()+' Beiträge',{exact:true}).waitFor();await p.getByText(/Verzeichnis vom letzten veröffentlichten Stand/).waitFor();
  await c.close();console.log('PASS remote index outage fallback');

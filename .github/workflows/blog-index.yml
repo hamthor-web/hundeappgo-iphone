@@ -40,7 +40,7 @@ jobs:
       - if: github.event_name == 'pull_request'
         run: npx playwright install --with-deps chromium
       - if: github.event_name == 'pull_request'
-        run: node tests/index.cjs && node tests/browser.cjs
+        run: node tests/index.cjs && node tests/browser.cjs && node tests/offline.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: validated-blog-index
