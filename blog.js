@@ -32,7 +32,10 @@ async function blogFetch(url){
  try{
   const r=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal});
   if(!r.ok)throw Error('HTTP '+r.status);
-  const data=await r.json();return validatedBlogIndex(data)
+  const data=await r.json(),result=validatedBlogIndex(data);
+  // Retain validated link metadata, including newly bookmarked articles, even on first launch.
+  try{if('caches' in window)await (await caches.open('hundeappgo-pwa-blog-index-v1')).put(new URL(url,location.href).href,new Response(JSON.stringify(data),{headers:{'Content-Type':'application/json'}}))}catch{}
+  return result
  }finally{clearTimeout(timeout)}
 }
 const queryStop=new Set('der die das den dem des ein eine einen einem einer im am an auf bei mit von zum zur in und oder fuer'.split(' '));
