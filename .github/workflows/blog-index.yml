@@ -1,0 +1,68 @@
+name: Blogverzeichnis aktualisieren
+on:
+  schedule:
+    - cron: '18 */6 * * *'
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: blog-index-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install lxml==6.1.1
+      - run: python -m unittest discover -s tests -p 'test_*.py'
+      - name: Actual public sources and article-word extraction
+        run: python scripts/sync_blogs.py
+      - name: Assert both newest posts are searchable by a body-only term
+        if: github.event_name == 'pull_request'
+        run: |
+          python - <<'PYTHON'
+          import json
+          r=json.load(open('blog-index.json'))
+          hits=[a for a in r['articles'] if 'teleskoparme' in a.get('bodyTerms','').split()]
+          assert {a['source'] for a in hits}=={'dog','human'}, hits
+          print('PASS Inhaltswort Teleskoparme auf beiden Originalwebsites gefunden')
+          PYTHON
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'pull_request'
+        with:
+          node-version: '22'
+      - if: github.event_name == 'pull_request'
+        run: npm install --no-save playwright
+      - if: github.event_name == 'pull_request'
+        run: npx playwright install --with-deps chromium
+      - if: github.event_name == 'pull_request'
+        run: node tests/index.cjs && node tests/browser.cjs && node tests/offline.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-blog-index
+          path: blog-index.json
+          if-no-files-found: error
+  update:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-blog-index
+          path: .
+      - name: Validated index commit only when changed
+        run: |
+          git diff --exit-code -- blog-index.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add blog-index.json
+          git commit -m "Blogverzeichnis automatisch aktualisieren"
+          git push
