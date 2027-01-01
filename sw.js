@@ -1,6 +1,6 @@
 'use strict';
 // A versioned, complete app shell; blog articles themselves remain online.
-const CACHE='hundeappgo-pwa-shell-20270101-v2';
+const CACHE='hundeappgo-pwa-shell-20270101-v3';
 const META='hundeappgo-pwa-blog-index-v1';
 const scope=new URL(self.registration.scope);
 const absolute=path=>new URL(path,scope).href;
