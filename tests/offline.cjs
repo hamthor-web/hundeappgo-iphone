@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
  if(old&&name==='sw.js'){res.end(oldWorker);return}
  fs.readFile(path.join(root,name),(err,bytes)=>{if(err){res.statusCode=404;res.end()}else res.end(bytes)});
 });
-const start='hundeappgo-pwa-shell-20261230-v1';
+const start=fs.readFileSync(path.join(root,'sw.js'),'utf8').match(/^const CACHE='([^']+)'/m)[1];
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||chromium.executablePath(),headless:true,args:['--no-sandbox']});
